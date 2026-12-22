@@ -23,13 +23,14 @@ LINKEDIN_JOBS_URL = "https://www.linkedin.com/jobs/search/"
 
 # Search Target Settings
 TARGET_ROLES = [
-    "Junior Backend Developer",
+    "Software Engineer Intern",
     "Junior Software Engineer",
-    "Backend Developer",
-    "Software Engineer",
+    "Entry Level Software Engineer",
+    "Backend Developer Intern",
+    "Junior Backend Developer",
+    "Full Stack Developer Intern",
     "Junior Full Stack Developer",
-    "Node.js Developer",
-    "TypeScript Developer"
+    "Software Engineer"
 ]
 
 TARGET_COUNTRIES = [
@@ -44,9 +45,22 @@ TARGET_COUNTRIES = [
     "Qatar"
 ]
 
+COUNTRY_GEO_IDS = {
+    "Australia": "101452733",
+    "United States": "103644278",
+    "United Kingdom": "101165590",
+    "Germany": "101282230",
+    "Netherlands": "102890719",
+    "Japan": "101355337",
+    "United Arab Emirates": "104305776",
+    "Saudi Arabia": "100459316",
+    "Qatar": "104170880",
+}
+
 # LinkedIn Search query filters
 SEARCH_REMOTE = True
 SEARCH_EASY_APPLY_ONLY = True  # Can be toggled if user wants external apply
+SEARCH_EXPERIENCE_LEVELS = "1,2"  # 1 = Internship, 2 = Entry level
 DEFAULT_WEEKLY_LIMIT = 10
 
 # Browser Settings

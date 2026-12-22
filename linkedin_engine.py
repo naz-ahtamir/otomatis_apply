@@ -11,7 +11,7 @@ from selenium.webdriver.support import expected_conditions as EC
 
 from browser_manager import BrowserManager
 from profile_data import CANDIDATE_PROFILE, ANSWERS_MAPPING, generate_recruiter_note
-from config import LINKEDIN_JOBS_URL
+from config import LINKEDIN_JOBS_URL, SEARCH_EXPERIENCE_LEVELS, COUNTRY_GEO_IDS
 
 logger = logging.getLogger("LinkedInEngine")
 
@@ -45,51 +45,107 @@ class LinkedInEngine:
         logger.info("LinkedIn session active.")
         return True
 
-    def build_search_url(self, role: str, location: str, remote: bool = True, easy_apply: bool = True) -> str:
+    def build_search_url(self, role: str, location: str, remote: bool = True, easy_apply: bool = True, experience_levels: str = SEARCH_EXPERIENCE_LEVELS) -> str:
         params = {
             "keywords": role,
-            "location": location,
-            "sortBy": "DD",  # Most recent
         }
+        geo_id = COUNTRY_GEO_IDS.get(location)
+        if geo_id:
+            params["geoId"] = geo_id
+        else:
+            params["location"] = location
+
         query_string = urllib.parse.urlencode(params)
-        url = f"https://www.linkedin.com/jobs/search/?{query_string}"
+        url = f"https://www.linkedin.com/jobs/search-results/?{query_string}"
         if remote:
             url += "&f_WT=2"  # Remote filter in LinkedIn
         if easy_apply:
             url += "&f_AL=true"  # Easy Apply filter
+        if experience_levels:
+            url += f"&f_E={experience_levels}"  # 1=Internship, 2=Entry level
         return url
 
-    def search_jobs(self, role: str, location: str, max_results: int = 5) -> list:
+    def _apply_experience_level_filter(self):
+        """Clicks Experience level pill -> Internship & Entry level in LinkedIn's new search UI."""
+        try:
+            exp_btns = self.driver.find_elements(
+                By.XPATH,
+                "//button[contains(., 'Experience level') or contains(., 'Tingkat pengalaman')]"
+            )
+            for btn in exp_btns:
+                if btn.is_displayed():
+                    btn.click()
+                    self.browser.human_delay(1, 2)
+                    for target_lvl in ["Internship", "Entry level", "Magang", "Tingkat pemula"]:
+                        labels = self.driver.find_elements(By.XPATH, f"//label[contains(., '{target_lvl}')]")
+                        for lbl in labels:
+                            if lbl.is_displayed():
+                                try:
+                                    lbl.click()
+                                    self.browser.human_delay(0.4, 0.8)
+                                except Exception:
+                                    pass
+                    show_btns = self.driver.find_elements(
+                        By.XPATH,
+                        "//button[contains(., 'Show') or contains(., 'Tampilkan') or contains(., 'Apply')]"
+                    )
+                    for sb in show_btns:
+                        if sb.is_displayed() and sb.is_enabled():
+                            sb.click()
+                            logger.info("Applied Experience Level filter (Internship & Entry level).")
+                            self.browser.human_delay(3, 5)
+                            return
+                    break
+        except Exception as e:
+            logger.debug(f"Experience level filter UI optional step skipped: {e}")
+
+    def search_jobs(self, role: str, location: str, max_results: int = 8) -> list:
         search_url = self.build_search_url(role, location, remote=True, easy_apply=True)
         logger.info(f"Searching LinkedIn jobs: {role} in {location} -> {search_url}")
         self.driver.get(search_url)
-        self.browser.human_delay(3, 5)
+        self.browser.human_delay(4, 6)
+
+        # Ensure Internship & Entry level filter is applied in the new UI
+        self._apply_experience_level_filter()
 
         job_cards = []
+        seen_urls = set()
         try:
-            # Scroll to load jobs
-            for _ in range(3):
-                self.browser.scroll_smoothly(600)
-                self.browser.human_delay(1, 2)
-
-            # Find job card list items
-            elements = self.driver.find_elements(
+            # Find clickable Easy Apply job cards in LinkedIn's new search-results UI
+            cards = self.driver.find_elements(
                 By.XPATH,
-                "//div[contains(@class, 'job-card-container')] | //li[contains(@class, 'jobs-search-results__list-item')]"
+                "//div[@role='button' and (contains(., 'Easy Apply') or contains(., 'Melamar Mudah'))]"
             )
-            logger.info(f"Found {len(elements)} job cards on page.")
+            logger.info(f"Found {len(cards)} Easy Apply job cards on page.")
 
-            for el in elements[:max_results]:
+            for card in cards:
+                if len(job_cards) >= max_results:
+                    break
                 try:
-                    title_elem = el.find_element(By.XPATH, ".//a[contains(@class, 'job-card-list__title') or contains(@class, 'job-card-container__link')]")
-                    title = title_elem.text.strip()
-                    job_link = title_elem.get_attribute("href")
-                    # Clean job link
-                    if "?" in job_link:
-                        job_link = job_link.split("?")[0]
+                    card_text = card.text.strip()
+                    if not card_text:
+                        continue
+                    # Skip already applied jobs right on the search list
+                    if any(k in card_text.lower() for k in ["applied", "dilamar"]):
+                        continue
 
-                    company_elem = el.find_element(By.XPATH, ".//*[contains(@class, 'job-card-container__primary-description') or contains(@class, 'job-card-container__company-name')]")
-                    company = company_elem.text.strip()
+                    lines = [ln.strip() for ln in card_text.split("\n") if ln.strip()]
+                    title = lines[0].replace("(Verified job)", "").strip() if lines else role
+                    company = lines[2] if len(lines) > 2 else (lines[1] if len(lines) > 1 else "Company")
+
+                    # Click card so LinkedIn updates currentJobId in URL
+                    self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", card)
+                    self.browser.human_delay(0.4, 0.8)
+                    card.click()
+                    self.browser.human_delay(1.0, 1.8)
+
+                    m = re.search(r"currentJobId=(\d+)", self.driver.current_url)
+                    if not m:
+                        continue
+                    job_link = f"https://www.linkedin.com/jobs/view/{m.group(1)}/"
+                    if job_link in seen_urls:
+                        continue
+                    seen_urls.add(job_link)
 
                     job_cards.append({
                         "title": title,
@@ -100,6 +156,27 @@ class LinkedInEngine:
                     })
                 except Exception:
                     continue
+
+            # Fallback: extract directly from /jobs/view/ links
+            if not job_cards:
+                links = self.driver.find_elements(By.XPATH, "//a[contains(@href, '/jobs/view/')]")
+                for link in links:
+                    if len(job_cards) >= max_results:
+                        break
+                    try:
+                        href = (link.get_attribute("href") or "").split("?")[0]
+                        title = link.text.strip().split("\n")[0]
+                        if href and "/jobs/view/" in href and title and href not in seen_urls:
+                            seen_urls.add(href)
+                            job_cards.append({
+                                "title": title,
+                                "company": "Company",
+                                "url": href,
+                                "location": location,
+                                "role_searched": role
+                            })
+                    except Exception:
+                        continue
 
         except Exception as e:
             logger.error(f"Error while searching LinkedIn jobs: {e}")
@@ -333,8 +410,10 @@ class LinkedInEngine:
         self.browser.human_delay(2, 3)
 
         # Handle Easy Apply Multi-Step Dialog
-        max_steps = 10
+        max_steps = 8
         step = 0
+        last_action_text = None
+        repeat_count = 0
         while step < max_steps:
             step += 1
             self.browser.human_delay(1.5, 2.5)
@@ -416,6 +495,15 @@ class LinkedInEngine:
 
             if action_btn:
                 action_text = action_btn.text.strip()
+                if action_text == last_action_text and any(k in action_text.lower() for k in ["review", "tinjau"]):
+                    repeat_count += 1
+                    if repeat_count >= 2:
+                        logger.warning(f"Stuck on '{action_text}' (missing required field). Stopping Easy Apply for this job.")
+                        application_result["screenshot"] = self.browser.take_screenshot("easy_apply_step_stuck")
+                        break
+                else:
+                    last_action_text = action_text
+                    repeat_count = 0
                 action_btn.click()
                 logger.info(f"Easy Apply Step {step}: Clicked '{action_text}'")
                 self.browser.human_delay(2, 3)

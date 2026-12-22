@@ -88,7 +88,11 @@ class JobAgentOrchestrator:
                         break
 
                     logger.info(f"Searching for '{role}' in '{country}' (Remote)...")
-                    jobs = self.linkedin.search_jobs(role=role, location=country, max_results=5)
+                    try:
+                        jobs = self.linkedin.search_jobs(role=role, location=country, max_results=8)
+                    except Exception as e:
+                        logger.warning(f"Search failed for {role} in {country}: {e}")
+                        continue
 
                     for job in jobs:
                         if applied_this_session >= target_count:
@@ -100,12 +104,20 @@ class JobAgentOrchestrator:
                             continue
 
                         print("\n" + "#"*70)
-                        logger.info(f"Processing candidate job: {job['title']} at {job['company']}")
+                        logger.info(f"Processing candidate job: {job['title']} at {job['company']} ({job_url})")
                         print("#"*70)
 
+                        # Fetch real details & description from job page
+                        self.linkedin.driver.get(job_url)
+                        self.browser.human_delay(2, 4)
+                        details = self.linkedin.extract_job_details()
+                        job_title = details.get("title") or job["title"]
+                        company_name = details.get("company") if details.get("company") not in [None, "", "Company"] else job["company"]
+                        job_description = details.get("description") or f"{job_title} at {company_name}"
+
                         record = {
-                            "job_title": job["title"],
-                            "company_name": job["company"],
+                            "job_title": job_title,
+                            "company_name": company_name,
                             "job_url": job_url,
                             "country": country,
                             "applied_at": datetime.now().isoformat(),
@@ -121,9 +133,9 @@ class JobAgentOrchestrator:
                         # PHASE 1: RevoU Job Matching
                         logger.info("[PHASE 1] RevoU Job Matching with CV 'NASARUDDIN, ST 2'...")
                         match_res = self.revou.run_job_matching(
-                            job_title=job["title"],
-                            company_name=job["company"],
-                            job_description=f"{job['title']} at {job['company']}",
+                            job_title=job_title,
+                            company_name=company_name,
+                            job_description=job_description,
                             job_url=job_url,
                             cv_name="NASARUDDIN, ST 2"
                         )
@@ -136,7 +148,7 @@ class JobAgentOrchestrator:
                         record["application_screenshot"] = apply_res.get("screenshot")
 
                         if apply_res.get("status") != "SUCCESS":
-                            logger.warning(f"Could not complete Easy Apply for {job['title']}. Skipping outreach & tracker.")
+                            logger.warning(f"Could not complete Easy Apply for {job_title}. Skipping outreach & tracker.")
                             self.database["applications"].append(record)
                             self.save_database()
                             continue
@@ -146,8 +158,8 @@ class JobAgentOrchestrator:
                         recruiter_info = apply_res.get("recruiter") or {}
                         outreach_res = self.linkedin.connect_with_recruiter(
                             recruiter_info=recruiter_info,
-                            job_title=job["title"],
-                            company_name=job["company"]
+                            job_title=job_title,
+                            company_name=company_name
                         )
                         record["recruiter_status"] = outreach_res.get("status")
                         record["recruiter_name"] = outreach_res.get("recruiter_name")
@@ -156,8 +168,9 @@ class JobAgentOrchestrator:
                         # PHASE 4: Submit to RevoU Application Tracker
                         logger.info("[PHASE 4] Submitting to RevoU Quality Application Tracker...")
                         tracker_payload = {
-                            "company_name": job["company"],
-                            "job_title": job["title"],
+                            "company_name": company_name,
+                            "job_title": job_title,
+                            "job_description": job_description,
                             "job_url": job_url,
                             "screenshot_path": record["application_screenshot"],
                             "outreach_screenshot": record["recruiter_screenshot"]
