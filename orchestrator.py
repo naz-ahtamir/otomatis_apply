@@ -108,7 +108,10 @@ class JobAgentOrchestrator:
                         print("#"*70)
 
                         # Fetch real details & description from job page
-                        self.linkedin.driver.get(job_url)
+                        try:
+                            self.linkedin.driver.get(job_url)
+                        except Exception as e:
+                            logger.warning(f"Page load timeout/error for {job_url}, continuing with DOM: {e}")
                         self.browser.human_delay(2, 4)
                         details = self.linkedin.extract_job_details()
                         job_title = details.get("title") or job["title"]

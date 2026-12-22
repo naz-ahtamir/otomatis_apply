@@ -61,6 +61,7 @@ class BrowserManager:
 
     def start_driver(self):
         options = Options()
+        options.page_load_strategy = "eager"
         profile_path = self._prepare_firefox_profile()
         logger.info(f"Using Firefox profile at {profile_path}")
 
@@ -76,6 +77,7 @@ class BrowserManager:
 
         try:
             self.driver = webdriver.Firefox(options=options)
+            self.driver.set_page_load_timeout(35)
             self.driver.set_window_size(1600, 1000)
             self.driver.implicitly_wait(5)
             logger.info("Firefox driver initialized successfully.")
