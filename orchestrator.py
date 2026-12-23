@@ -135,13 +135,17 @@ class JobAgentOrchestrator:
 
                         # PHASE 1: RevoU Job Matching
                         logger.info("[PHASE 1] RevoU Job Matching with CV 'NASARUDDIN, ST 2'...")
-                        match_res = self.revou.run_job_matching(
-                            job_title=job_title,
-                            company_name=company_name,
-                            job_description=job_description,
-                            job_url=job_url,
-                            cv_name="NASARUDDIN, ST 2"
-                        )
+                        try:
+                            match_res = self.revou.run_job_matching(
+                                job_title=job_title,
+                                company_name=company_name,
+                                job_description=job_description,
+                                job_url=job_url,
+                                cv_name="NASARUDDIN, ST 2"
+                            )
+                        except Exception as e:
+                            logger.warning(f"RevoU job matching error for {company_name}: {e}")
+                            match_res = {"status": "ERROR"}
                         record["job_matching_status"] = match_res.get("status")
 
                         # PHASE 2: LinkedIn Easy Apply
