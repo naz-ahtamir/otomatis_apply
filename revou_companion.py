@@ -206,16 +206,20 @@ class RevoUCompanion:
             self.browser.human_delay(1, 2)
 
             # 2. Explicitly ensure Job title, Company, and Job description match current job
+            file_uploaded = False
             inputs = self.driver.find_elements(By.TAG_NAME, "input")
             for inp in inputs:
                 t = (inp.get_attribute("type") or "text").lower()
                 if t == "file":
-                    # Upload proof screenshot (prioritize recruiter outreach screenshot per RevoU label)
+                    if file_uploaded:
+                        continue
+                    # Upload proof screenshot ONLY to the main form file input (not submission history)
                     proof_file = outreach_screenshot or screenshot_path
                     if proof_file and os.path.exists(proof_file):
                         inp.send_keys(str(Path(proof_file).resolve()))
+                        file_uploaded = True
                         logger.info(f"Uploaded proof screenshot to tracker: {proof_file}")
-                        self.browser.human_delay(2, 3)
+                        self.browser.human_delay(1, 2)
                     continue
 
                 if not inp.is_displayed():

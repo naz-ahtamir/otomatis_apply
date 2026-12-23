@@ -514,16 +514,19 @@ class LinkedInEngine:
                 except Exception:
                     pass
 
-            # Check for Submit / Review / Next Button (English & Indonesian)
+            # Check for Submit / Review / Next Button (exact match so 'Review' never clicks 'Review job post')
             action_btn = None
             submit_keywords = ["Submit application", "Kirim lamaran", "Review", "Tinjau", "Next", "Berikutnya", "Lanjut"]
             for btn_text in submit_keywords:
                 candidates = self.driver.find_elements(
                     By.XPATH,
-                    f"//button[contains(., '{btn_text}') or contains(@aria-label, '{btn_text}')]"
+                    f"//button[normalize-space(.)='{btn_text}' or @aria-label='{btn_text}' or contains(@aria-label, 'Continue to next step') or contains(@aria-label, 'Review your application') or contains(@aria-label, 'Submit application')]"
                 )
                 for c in candidates:
                     if c.is_displayed() and c.is_enabled():
+                        txt_clean = c.text.strip().lower()
+                        if "job post" in txt_clean:
+                            continue
                         action_btn = c
                         break
                 if action_btn:

@@ -190,8 +190,8 @@ class JobAgentOrchestrator:
                         logger.info(f"✅ Successfully processed {applied_this_session}/{target_count} jobs!")
 
                         # Human pause between applications
-                        logger.info("Pausing before next job to respect rate limits...")
-                        self.browser.human_delay(15, 30)
+                        logger.info("Pausing briefly before next job...")
+                        self.browser.human_delay(5, 10)
 
             logger.info(f"Pipeline finished! Applied to {applied_this_session} jobs this session.")
 

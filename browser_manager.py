@@ -79,7 +79,7 @@ class BrowserManager:
             self.driver = webdriver.Firefox(options=options)
             self.driver.set_page_load_timeout(35)
             self.driver.set_window_size(1600, 1000)
-            self.driver.implicitly_wait(5)
+            self.driver.implicitly_wait(1)
             logger.info("Firefox driver initialized successfully.")
             return self.driver
         except Exception as e:
