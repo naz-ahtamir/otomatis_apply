@@ -58,6 +58,11 @@ ANSWERS_MAPPING = {
     r"english.*proficiency|level of english": "Professional",
     r"fluent in english": "Yes",
 
+    # Profile & Portfolio links
+    r"linkedin": "https://www.linkedin.com/in/nasaruddin-ahtamir",
+    r"github": "https://github.com/nasaruddin-ahtamir",
+    r"portfolio|website|personal site": "https://nasaruddin.dev",
+
     # Salary expectations
     r"salary expectation|desired salary": "Negotiable",
     r"expected.*rate": "Negotiable",

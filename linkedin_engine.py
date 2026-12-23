@@ -215,18 +215,28 @@ class LinkedInEngine:
                 parent = field_element.find_element(By.XPATH, "./ancestor::div[contains(@class, 'fb-dash-form-element') or contains(@class, 'jobs-easy-apply-form-section')]")
                 label_text = parent.text.lower()
             except Exception:
-                label_text = (field_element.get_attribute("aria-label") or field_element.get_attribute("placeholder") or "").lower()
+                try:
+                    parent = field_element.find_element(By.XPATH, "./ancestor::div[2]")
+                    label_text = parent.text.lower()
+                except Exception:
+                    label_text = ""
+                label_text += " " + (field_element.get_attribute("aria-label") or field_element.get_attribute("placeholder") or "").lower()
 
             for pattern, answer in ANSWERS_MAPPING.items():
                 if re.search(pattern, label_text, re.IGNORECASE):
                     tag = field_element.tag_name.lower()
                     if tag == "input":
-                        field_type = field_element.get_attribute("type") or "text"
-                        if field_type in ["text", "number"]:
+                        field_type = (field_element.get_attribute("type") or "text").lower()
+                        if field_type in ["text", "number", "url", "email", "tel"]:
                             field_element.clear()
                             field_element.send_keys(answer)
                             logger.info(f"Answered '{pattern}' with: '{answer}'")
                             return True
+                    elif tag == "textarea":
+                        field_element.clear()
+                        field_element.send_keys(answer)
+                        logger.info(f"Answered textarea '{pattern}' with: '{answer}'")
+                        return True
                     elif tag == "select":
                         select = Select(field_element)
                         try:
@@ -441,40 +451,66 @@ class LinkedInEngine:
                 except Exception as e:
                     logger.debug(f"Resume upload field error: {e}")
 
-            # Answer standard text inputs & selects inside modal dialog
-            form_inputs = self.driver.find_elements(By.XPATH, "//div[contains(@class, 'artdeco-modal') or @role='dialog']//input[@type='text' or @type='number']")
+            # Answer standard text/url/number inputs & selects (compatible with LinkedIn's new modal DOM without artdeco-modal/role=dialog)
+            form_inputs = self.driver.find_elements(
+                By.XPATH,
+                "//input[(not(@type) or @type='text' or @type='number' or @type='url' or @type='tel' or @type='email') and not(contains(@placeholder, 'Search')) and not(contains(@placeholder, 'Cari')) and not(contains(@aria-label, 'Search')) and not(contains(@aria-label, 'Cari'))]"
+            )
             for inp in form_inputs:
-                val = inp.get_attribute("value")
-                if not val:
-                    if not self.answer_form_field(inp):
-                        inp.send_keys("1")
+                try:
+                    if not inp.is_displayed() or not inp.is_enabled():
+                        continue
+                    val = inp.get_attribute("value")
+                    if not val:
+                        if not self.answer_form_field(inp):
+                            inp.send_keys("1")
+                except Exception:
+                    pass
 
-            selects = self.driver.find_elements(By.XPATH, "//div[contains(@class, 'artdeco-modal') or @role='dialog']//select")
+            textareas = self.driver.find_elements(By.TAG_NAME, "textarea")
+            for ta in textareas:
+                try:
+                    if not ta.is_displayed() or not ta.is_enabled():
+                        continue
+                    if not ta.get_attribute("value"):
+                        if not self.answer_form_field(ta):
+                            ta.send_keys("I am a passionate Software Engineer experienced in TypeScript, NestJS, React, Next.js, and PostgreSQL, eager to contribute to your team.")
+                except Exception:
+                    pass
+
+            selects = self.driver.find_elements(By.TAG_NAME, "select")
             for sel in selects:
-                if not self.answer_form_field(sel):
-                    try:
+                try:
+                    if not sel.is_displayed() or not sel.is_enabled():
+                        continue
+                    if not self.answer_form_field(sel):
                         s_obj = Select(sel)
                         if s_obj.first_selected_option.text.strip().lower() in ["select an option", "pilih opsi", ""]:
                             if len(s_obj.options) > 1:
                                 s_obj.select_by_index(1)
-                    except Exception:
-                        pass
+                except Exception:
+                    pass
 
             # Handle radio button groups (select 'Yes'/'Ya' or first option if unselected)
-            fieldsets = self.driver.find_elements(By.XPATH, "//div[contains(@class, 'artdeco-modal') or @role='dialog']//fieldset")
+            fieldsets = self.driver.find_elements(By.TAG_NAME, "fieldset")
             for fs in fieldsets:
                 try:
+                    if not fs.is_displayed():
+                        continue
                     radios = fs.find_elements(By.XPATH, ".//input[@type='radio']")
                     if radios and not any(r.is_selected() for r in radios):
                         labels = fs.find_elements(By.XPATH, ".//label")
                         clicked = False
+                        # For visa/sponsorship questions, answer No if applicable, otherwise Yes
+                        fs_text = fs.text.lower()
+                        preferred = ["no", "tidak"] if any(k in fs_text for k in ["temporary visa", "sponsorship"]) else ["yes", "ya"]
                         for lbl in labels:
-                            if any(k in lbl.text.strip().lower() for k in ["yes", "ya"]):
-                                lbl.click()
+                            if any(k == lbl.text.strip().lower() for k in preferred):
+                                self.driver.execute_script("arguments[0].click();", lbl)
                                 clicked = True
                                 break
                         if not clicked and labels:
-                            labels[0].click()
+                            self.driver.execute_script("arguments[0].click();", labels[0])
                 except Exception:
                     pass
 
