@@ -585,8 +585,12 @@ class LinkedInEngine:
             logger.info(f"No direct recruiter found. Searching recruiter/team for {company_name}...")
             for query in [f"{company_name} recruiter", f"{company_name} HR", company_name]:
                 search_url = f"https://www.linkedin.com/search/results/people/?keywords={urllib.parse.quote(query)}"
-                self.driver.get(search_url)
-                self.browser.human_delay(3, 4)
+                try:
+                    self.driver.get(search_url)
+                except Exception as e:
+                    logger.warning(f"Network error searching recruiter ({query}): {e}")
+                    continue
+                self.browser.human_delay(2, 3)
                 people_links = self.driver.find_elements(
                     By.XPATH,
                     "//a[contains(@href, '/in/') and not(contains(@href, 'nasaruddin'))]"

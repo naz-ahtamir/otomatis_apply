@@ -159,11 +159,15 @@ class JobAgentOrchestrator:
                         # PHASE 3: Recruiter Connection & Outreach
                         logger.info("[PHASE 3] Connecting with recruiter / closest contact...")
                         recruiter_info = apply_res.get("recruiter") or {}
-                        outreach_res = self.linkedin.connect_with_recruiter(
-                            recruiter_info=recruiter_info,
-                            job_title=job_title,
-                            company_name=company_name
-                        )
+                        try:
+                            outreach_res = self.linkedin.connect_with_recruiter(
+                                recruiter_info=recruiter_info,
+                                job_title=job_title,
+                                company_name=company_name
+                            )
+                        except Exception as e:
+                            logger.warning(f"Outreach error for {company_name}: {e}")
+                            outreach_res = {"status": "ERROR", "recruiter_name": None, "screenshot": None}
                         record["recruiter_status"] = outreach_res.get("status")
                         record["recruiter_name"] = outreach_res.get("recruiter_name")
                         record["recruiter_screenshot"] = outreach_res.get("screenshot")
@@ -178,7 +182,11 @@ class JobAgentOrchestrator:
                             "screenshot_path": record["application_screenshot"],
                             "outreach_screenshot": record["recruiter_screenshot"]
                         }
-                        revou_submitted = self.revou.submit_application_tracker(tracker_payload)
+                        try:
+                            revou_submitted = self.revou.submit_application_tracker(tracker_payload)
+                        except Exception as e:
+                            logger.warning(f"RevoU tracker error for {company_name}: {e}")
+                            revou_submitted = False
                         record["revou_tracker_status"] = "SUBMITTED" if revou_submitted else "FAILED"
 
                         # Save record
